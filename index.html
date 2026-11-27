@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clinic No-Shows: Who Misses Appointments, and Do Reminders Work? | Andi W.</title>
+<meta name="description" content="Clinic operations case study: no-show drivers, a like-for-like evaluation of SMS reminders, and a risk model for prioritizing outreach, with reproducible Python code.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,400;8..60,500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --mist: #F2F8FA;      /* page */
+    --paper: #FFFFFF;     /* raised surfaces */
+    --ink: #0F2B3A;       /* text: deep sea navy */
+    --ink-2: #4E6B7B;     /* secondary text */
+    --line: #D6E6EC;      /* hairlines */
+    --aqua: #2AA3B8;      /* accent */
+    --aqua-wash: rgba(42,163,184,.16);
+    --tide: #17607A;      /* deep teal: primary series */
+    --shore: #A7BAC4;     /* comparison series */
+    --grid: #E3EEF2;
+    --serif: "Source Serif 4", "Iowan Old Style", Georgia, serif;
+    --sans: "IBM Plex Sans", -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --mist: #0B1D26; --paper: #102733; --ink: #E4F1F5; --ink-2: #92AEBB; --line: #1F3C4A;
+      --aqua: #4CC3D6; --aqua-wash: rgba(76,195,214,.18); --tide: #7FD3E2; --shore: #5D7884; --grid: #173240;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--mist); color: var(--ink); font-family: var(--sans); font-size: 17px; line-height: 1.6; }
+  a { color: var(--tide); text-underline-offset: 3px; text-decoration-thickness: 1px; }
+  a:focus-visible, summary:focus-visible { outline: 2px solid var(--aqua); outline-offset: 3px; border-radius: 2px; }
+
+  .bar { max-width: 1040px; margin: 0 auto; padding: 22px 24px 0; display: flex; justify-content: space-between; gap: 16px; font-size: 14px; color: var(--ink-2); }
+  .bar strong { color: var(--ink); font-weight: 600; }
+
+  .hero { max-width: 1040px; margin: 0 auto; padding: 72px 24px 8px; }
+  .kicker { font-size: 15px; color: var(--tide); font-weight: 500; margin: 0 0 18px; }
+  h1 { font-family: var(--serif); font-weight: 400; font-size: clamp(34px, 5.2vw, 58px); line-height: 1.07; letter-spacing: -0.015em; margin: 0; max-width: 22ch; font-variation-settings: "opsz" 60; }
+  .dek { font-size: 20px; line-height: 1.55; max-width: 38em; margin: 28px 0 0; color: var(--ink); }
+  .dek b { font-weight: 600; font-variant-numeric: tabular-nums; color: var(--tide); }
+
+  .waterline { max-width: 1040px; margin: 48px auto 0; padding: 0 24px; }
+  .chart-cap { font-size: 14px; color: var(--ink-2); max-width: 46em; margin: 0 0 6px; }
+  .chart { position: relative; min-height: 340px; }
+  .chart svg { display: block; width: 100%; overflow: visible; }
+  .chart text { fill: var(--ink-2); font-family: var(--sans); font-size: 12.5px; }
+  .key { display: flex; flex-wrap: wrap; gap: 6px 22px; font-size: 13.5px; color: var(--ink-2); margin: 10px 0 0; padding: 0; list-style: none; }
+  .key li { display: flex; align-items: center; gap: 8px; }
+  .sw { display: inline-block; flex: none; }
+  .sw-line { width: 18px; height: 3px; border-radius: 2px; }
+  .sw-dot { width: 9px; height: 9px; border-radius: 50%; }
+  .sw-ring { width: 9px; height: 9px; border-radius: 50%; border: 1.75px solid var(--ink-2); }
+  .sw-band { width: 18px; height: 10px; border-radius: 2px; background: var(--aqua-wash); }
+
+  .stats { max-width: 1040px; margin: 56px auto 0; padding: 0 24px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 0 32px; }
+  .stat { border-top: 1px solid var(--line); padding-top: 14px; }
+  .stat:first-child { border-top: 2px solid var(--aqua); padding-top: 13px; }
+  .stat dt { font-size: 14px; color: var(--ink-2); margin: 0 0 6px; }
+  .stat dd { margin: 0; }
+  .stat .n { font-family: var(--serif); font-size: 38px; line-height: 1.1; font-variant-numeric: tabular-nums; font-variation-settings: "opsz" 40; }
+  .stat .u { font-size: 15px; color: var(--ink-2); margin-left: 4px; }
+  .stat .sub { display: block; font-size: 13.5px; color: var(--ink-2); line-height: 1.45; margin-top: 6px; font-variant-numeric: tabular-nums; }
+
+  main { max-width: 1040px; margin: 0 auto; padding: 24px 24px 0; }
+  section { margin-top: 72px; }
+  .prose { max-width: 680px; }
+  h2 { font-family: var(--serif); font-weight: 500; font-size: 27px; line-height: 1.25; letter-spacing: -0.005em; margin: 0 0 14px; max-width: 30ch; font-variation-settings: "opsz" 30; }
+  p { margin: 0 0 16px; }
+  .note { font-size: 14.5px; color: var(--ink-2); max-width: 680px; }
+  ul.list { margin: 0 0 16px; padding-left: 1.15em; }
+  ul.list li { margin-bottom: 8px; }
+  ul.list li::marker { color: var(--aqua); }
+
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; }
+
+  .tablewrap { overflow-x: auto; max-width: 680px; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 15.5px; }
+  th { text-align: left; font-weight: 500; font-size: 13.5px; color: var(--ink-2); padding: 0 12px 10px 0; border-bottom: 1px solid var(--ink); }
+  td { padding: 11px 12px 11px 0; border-bottom: 1px solid var(--line); }
+  .r { text-align: right; padding-right: 0; }
+  .eff { display: inline-flex; align-items: center; gap: 10px; justify-content: flex-end; }
+  .eff i { display: inline-block; height: 6px; border-radius: 3px; background: var(--aqua); opacity: .55; }
+
+  .apply { background: var(--paper); border: 1px solid var(--line); border-radius: 14px; padding: 32px; margin-top: 72px; }
+  .apply h2 { margin-top: 0; }
+
+  details { margin-top: 72px; border-top: 1px solid var(--line); padding-top: 18px; max-width: 680px; }
+  summary { cursor: pointer; font-weight: 500; }
+  details p { margin-top: 12px; font-size: 15px; color: var(--ink-2); }
+  code { font-size: .9em; background: var(--aqua-wash); padding: 1px 5px; border-radius: 4px; }
+
+  footer { max-width: 1040px; margin: 0 auto; padding: 56px 24px 64px; font-size: 14px; color: var(--ink-2); }
+
+  .tip { position: absolute; pointer-events: none; background: var(--paper); border: 1px solid var(--line); box-shadow: 0 6px 24px rgba(15,43,58,.12); border-radius: 8px; padding: 8px 12px; font-size: 13px; line-height: 1.5; white-space: nowrap; font-variant-numeric: tabular-nums; z-index: 3; }
+  .tip .h { color: var(--ink-2); }
+
+  @media (max-width: 760px) {
+    .stats { grid-template-columns: 1fr 1fr; gap: 24px 20px; }
+    .two { grid-template-columns: 1fr; gap: 8px; }
+    .hero { padding-top: 44px; }
+    .dek { font-size: 18px; }
+    .apply { padding: 22px; }
+    .bar span:last-child { display: none; }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .rise { transition: opacity .9s ease-out; }
+  }
+</style>
+<script src="d3.min.js"></script>
+<script>
+window.CS_DATA = {"summary": [{"n": 110521, "n_patients": 62298, "n_clinics": 81, "overall_pct": 20.2, "naive_sms_pct": 27.6, "naive_nosms_pct": 16.7, "naive_diff_pts": 10.9, "sms_min_lead": 3, "adj_pts": -5.2, "adj_lo_pts": -6.0, "adj_hi_pts": -4.4, "base_elig_nosms_pct": 32.7, "rel_reduction_pct": 15.9, "auc": 0.73, "auc_lead": 0.69, "top20_reach_pct": 28.1, "top20_rate_pct": 36.6, "fut_rate_pct": 26.0, "same_day_pct": 4.6, "late_pct": 33.0, "clinic_p10_pct": 17.1, "clinic_p90_pct": 23.0, "n_clinics_500": 54, "test_first": "2016-06-01", "test_n": 26450, "train_n": 84071}], "by_lead": [{"lead": "Same day", "rate_pct": 4.6, "n": 38562}, {"lead": "1-2 days", "rate_pct": 22.7, "n": 11938}, {"lead": "3-7 days", "rate_pct": 25.0, "n": 20247}, {"lead": "8-14 days", "rate_pct": 30.5, "n": 12025}, {"lead": "15-30 days", "rate_pct": 32.6, "n": 17371}, {"lead": "31+ days", "rate_pct": 33.0, "n": 10378}], "by_age": [{"age": "0-12", "rate_pct": 20.5, "n": 21035}, {"age": "13-17", "rate_pct": 26.6, "n": 6343}, {"age": "18-29", "rate_pct": 24.6, "n": 16729}, {"age": "30-44", "rate_pct": 21.8, "n": 22021}, {"age": "45-59", "rate_pct": 17.9, "n": 23221}, {"age": "60-74", "rate_pct": 15.0, "n": 15237}, {"age": "75+", "rate_pct": 16.0, "n": 5935}], "sms_strata": [{"lead": "3-7 days", "no_sms_pct": 26.6, "sms_pct": 23.8, "diff_pts": -2.8}, {"lead": "8-14 days", "no_sms_pct": 33.8, "sms_pct": 28.1, "diff_pts": -5.6}, {"lead": "15-30 days", "no_sms_pct": 36.9, "sms_pct": 29.8, "diff_pts": -7.1}, {"lead": "31+ days", "no_sms_pct": 37.5, "sms_pct": 30.2, "diff_pts": -7.3}], "gain": [{"pct_called": 0, "pct_noshows_reached": 0.0}, {"pct_called": 5, "pct_noshows_reached": 8.3}, {"pct_called": 10, "pct_noshows_reached": 15.4}, {"pct_called": 15, "pct_noshows_reached": 21.8}, {"pct_called": 20, "pct_noshows_reached": 28.1}, {"pct_called": 25, "pct_noshows_reached": 34.1}, {"pct_called": 30, "pct_noshows_reached": 39.9}, {"pct_called": 35, "pct_noshows_reached": 45.6}, {"pct_called": 40, "pct_noshows_reached": 50.8}, {"pct_called": 45, "pct_noshows_reached": 55.8}, {"pct_called": 50, "pct_noshows_reached": 60.7}, {"pct_called": 55, "pct_noshows_reached": 65.7}, {"pct_called": 60, "pct_noshows_reached": 70.7}, {"pct_called": 65, "pct_noshows_reached": 75.3}, {"pct_called": 70, "pct_noshows_reached": 79.7}, {"pct_called": 75, "pct_noshows_reached": 83.5}, {"pct_called": 80, "pct_noshows_reached": 86.8}, {"pct_called": 85, "pct_noshows_reached": 90.5}, {"pct_called": 90, "pct_noshows_reached": 93.8}, {"pct_called": 95, "pct_noshows_reached": 97.1}, {"pct_called": 100, "pct_noshows_reached": 100.0}]};
+(function () {
+  const draws = {};
+  window.dash = {
+    data: (id) => ({ status: window.CS_DATA[id] ? 'ok' : 'missing', data: window.CS_DATA[id] || [] }),
+    draw: (name, fn) => { draws[name] = fn; },
+  };
+  let first = true;
+  function run() {
+    Object.keys(draws).forEach((n) => document.querySelectorAll('[data-draw="' + n + '"]').forEach((el) => draws[n](el, first)));
+    first = false;
+  }
+  window.addEventListener('DOMContentLoaded', run);
+  let t; window.addEventListener('resize', () => { clearTimeout(t); t = setTimeout(run, 150); });
+})();
+</script>
+</head>
+<body>
+<div class="bar">
+  <span><strong>Andi W.</strong>, healthcare data analyst</span>
+  <span><a id="repo-link" href="https://github.com/pandaandi/clinic-no-show-analysis">Code on GitHub</a></span>
+</div>
+
+<header class="hero">
+  <p class="kicker">Case study in clinic operations</p>
+  <h1>One in five patients missed their appointment. Were the text reminders helping?</h1>
+  <p class="dek">A simple report says patients who got an SMS reminder missed <b data-draw="num" data-src="summary" data-field="naive_diff_pts" data-fmt="1">—</b> points <em>more</em> often. Compared like for like, the reminders cut no-shows by
+    <b data-draw="num" data-src="summary" data-field="adj_pts" data-fmt="abs">—</b> points. The difference comes down to one scheduling rule.</p>
+</header>
+
+<figure class="waterline" style="margin-top:48px;margin-bottom:0">
+  <p class="chart-cap">No-show rate with and without an SMS reminder. The top row compares all appointments. The rows below compare appointments booked the same number of days ahead.</p>
+  <div class="chart" id="sms-chart" data-draw="sms-chart" style="min-height:300px">—</div>
+  <ul class="key">
+    <li><span class="sw sw-dot" style="background:var(--shore)"></span>No reminder</li>
+    <li><span class="sw sw-dot" style="background:var(--tide)"></span>SMS reminder</li>
+  </ul>
+</figure>
+
+<dl class="stats">
+  <div class="stat">
+    <dt>No-show rate</dt>
+    <dd><span class="n" data-draw="num" data-src="summary" data-field="overall_pct" data-fmt="1">—</span><span class="u">%</span>
+      <span class="sub">of <span data-draw="num" data-src="summary" data-field="n" data-fmt="comma">—</span> appointments at <span data-draw="num" data-src="summary" data-field="n_clinics" data-fmt="int">—</span> neighborhood clinics</span></dd>
+  </div>
+  <div class="stat">
+    <dt>Reminder effect, like for like</dt>
+    <dd><span class="n" data-draw="num" data-src="summary" data-field="adj_pts" data-fmt="1">—</span><span class="u">pts</span>
+      <span class="sub">95% CI <span data-draw="num" data-src="summary" data-field="adj_lo_pts" data-fmt="1">—</span> to <span data-draw="num" data-src="summary" data-field="adj_hi_pts" data-fmt="1">—</span>; about <span data-draw="num" data-src="summary" data-field="rel_reduction_pct" data-fmt="0">—</span>% fewer no-shows</span></dd>
+  </div>
+  <div class="stat">
+    <dt>Risk model accuracy (AUC)</dt>
+    <dd><span class="n" data-draw="num" data-src="summary" data-field="auc" data-fmt="2">—</span>
+      <span class="sub">on unseen June appointments, versus <span data-draw="num" data-src="summary" data-field="auc_lead" data-fmt="2">—</span> from booking lead time alone</span></dd>
+  </div>
+  <div class="stat">
+    <dt>Calls to the riskiest 20%</dt>
+    <dd><span class="n" data-draw="num" data-src="summary" data-field="top20_reach_pct" data-fmt="0">—</span><span class="u">%</span>
+      <span class="sub">of upcoming no-shows reached, versus 20% when calling at random</span></dd>
+  </div>
+</dl>
+
+<main>
+  <section class="prose" id="question">
+    <h2>The questions every clinic manager asks</h2>
+    <p>No-shows leave empty slots that other patients needed, idle staff time, and gaps in care. A clinic manager wants to know three things: which appointments are most likely to be missed, whether the reminder program is worth its cost, and whom the front desk should call first when there is only time for a few calls.</p>
+    <p>This case study answers those questions with <span data-draw="num" data-src="summary" data-field="n" data-fmt="comma">—</span> appointments for <span data-draw="num" data-src="summary" data-field="n_patients" data-fmt="comma">—</span> patients at public clinics in Vitória, Brazil, from late April to early June 2016.</p>
+  </section>
+
+  <section id="drivers">
+    <h2>How far ahead a visit is booked matters most</h2>
+    <div class="two">
+      <div>
+        <p class="note" style="margin-bottom:6px">No-show rate by days between booking and appointment</p>
+        <div class="chart" data-draw="bars" data-set="by_lead" data-cat="lead" style="min-height:260px">—</div>
+      </div>
+      <div>
+        <p class="note" style="margin-bottom:6px">No-show rate by patient age</p>
+        <div class="chart" data-draw="bars" data-set="by_age" data-cat="age" style="min-height:260px">—</div>
+      </div>
+    </div>
+    <p class="note" style="margin-top:14px">Same-day visits are almost always kept (<span data-draw="num" data-src="summary" data-field="same_day_pct" data-fmt="1">—</span>% missed). Once a visit is booked a month or more out, one in three is missed (<span data-draw="num" data-src="summary" data-field="late_pct" data-fmt="1">—</span>%). Teens and young adults miss most often, and patients over 60 least. Clinics differ less than you might expect: among the <span data-draw="num" data-src="summary" data-field="n_clinics_500" data-fmt="int">—</span> busiest, most fall between <span data-draw="num" data-src="summary" data-field="clinic_p10_pct" data-fmt="1">—</span>% and <span data-draw="num" data-src="summary" data-field="clinic_p90_pct" data-fmt="1">—</span>%.</p>
+  </section>
+
+  <section class="prose" id="paradox">
+    <h2>Why the reminders looked like they backfired</h2>
+    <p>Reminders were only sent for visits booked at least <span data-draw="num" data-src="summary" data-field="sms_min_lead" data-fmt="int">—</span> days ahead. Those are exactly the visits most likely to be missed anyway, while same-day visits, which are almost never missed, never got a text. So the "reminder" group was loaded with high-risk appointments from the start.</p>
+    <p>The fair comparison looks only at visits that could have received a reminder, and compares patients booked the same number of days ahead, of similar age and health conditions, at the same clinic and on the same weekday. On that basis a reminder lowered the no-show rate by <span data-draw="num" data-src="summary" data-field="adj_pts" data-fmt="abs">—</span> points, from a base of <span data-draw="num" data-src="summary" data-field="base_elig_nosms_pct" data-fmt="1">—</span>% for eligible visits without one. The benefit grows with lead time, so the reminders do the most good on the visits booked furthest ahead.</p>
+  </section>
+
+  <section id="outreach">
+    <h2>Whom to call first</h2>
+    <div class="two">
+      <div>
+        <div class="chart" id="gain-chart" data-draw="gain-chart" style="min-height:300px">—</div>
+        <ul class="key">
+          <li><span class="sw sw-line" style="background:var(--tide)"></span>Calling in order of predicted risk</li>
+          <li><span class="sw sw-line" style="background:var(--shore)"></span>Calling at random</li>
+        </ul>
+      </div>
+      <div>
+        <p>A gradient-boosted model scores each upcoming appointment using booking lead time, age, health flags, the clinic's past no-show rate and the patient's own history. It was trained on appointments through May and tested on June appointments it had never seen.</p>
+        <p>If the front desk can only call one patient in five with an upcoming visit, calling the highest-risk patients first reaches <span data-draw="num" data-src="summary" data-field="top20_reach_pct" data-fmt="1">—</span>% of the people who would have missed, instead of 20%. Their no-show rate is <span data-draw="num" data-src="summary" data-field="top20_rate_pct" data-fmt="1">—</span>%, against <span data-draw="num" data-src="summary" data-field="fut_rate_pct" data-fmt="1">—</span>% across all upcoming visits.</p>
+        <p class="note">That is a useful but modest lift. This public dataset covers only six weeks, so patient history is thin. With a clinic's own multi-year records, past attendance usually becomes the strongest predictor.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="apply" id="apply">
+    <h2>Using this for your clinic</h2>
+    <ul class="list">
+      <li>A weekly operations view: no-show rates by provider, clinic, visit type and lead time, with trends.</li>
+      <li>A daily call list ranked by no-show risk, built from your scheduling system and checked against what actually happens.</li>
+      <li>An honest evaluation of reminders, overbooking or scheduling changes, so you know what is actually working before you scale it.</li>
+    </ul>
+    <p style="margin-bottom:0">Each comes with a plain-language summary for operations leaders, and with code your team can rerun.</p>
+  </section>
+
+  <section class="prose" id="limits">
+    <h2>Limitations</h2>
+    <ul class="list">
+      <li>Reminders were not assigned at random. Even among eligible visits, something decided who got a text, and the comparison can only adjust for what the data records.</li>
+      <li>One city, six weeks, 2016. Rates and drivers will differ elsewhere.</li>
+      <li>The model's predicted risks ran slightly high in June, so in practice it would be recalibrated each month.</li>
+    </ul>
+  </section>
+
+  <details id="data-notes">
+    <summary>Data and reproducibility</summary>
+    <p>"Medical Appointment No Shows" by Joni Hoppen (Aquarela Advanced Analytics), published on Kaggle under CC BY-NC-SA 4.0. Six records with impossible dates or ages were removed. The reminder effect is a linear probability model on visits booked 3 or more days ahead, with fixed effects for lead time, age group, weekday and clinic, and standard errors clustered by patient. The code is in this site's repository; download the original CSV from Kaggle and run <code>python analysis.py KaggleV2-May-2016.csv out</code> to reproduce every number. The summaries on this page are shared under the same license.</p>
+  </details>
+</main>
+
+<footer>© 2026 Andi W. Built with Python and D3. Also see: <a href="https://pandaandi.github.io/medicaid-did-case-study/">Did Medicaid expansion raise insurance coverage?</a></footer>
+
+<script>
+  function rowOf(el) {
+    const rows = dash.data(el.dataset.src).data;
+    if (!el.dataset.where) return rows[0];
+    const [k, v] = el.dataset.where.split('=');
+    return rows.find((r) => String(r[k]) === v);
+  }
+  function fmt(v, f) {
+    const n = +v;
+    if (v === null || v === undefined || Number.isNaN(n)) return '—';
+    if (f === 'int') return String(Math.round(n));
+    if (f === 'comma') return d3.format(',')(Math.round(n));
+    if (f === '0') return String(Math.round(Math.abs(n)));
+    if (f === '2') return n.toFixed(2);
+    if (f === 'abs') return Math.abs(n).toFixed(1);
+    return n.toFixed(1).replace('-', '−');
+  }
+  dash.draw('num', (el) => { const r = rowOf(el); el.textContent = r ? fmt(r[el.dataset.field], el.dataset.fmt) : '—'; });
+
+  function css(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+  function makeTip(el) { const t = document.createElement('div'); t.className = 'tip'; t.style.display = 'none'; el.appendChild(t); return t; }
+  function showTip(el, tip, x, y, head, lines) {
+    tip.replaceChildren();
+    const h = document.createElement('div'); h.className = 'h'; h.textContent = head; tip.appendChild(h);
+    lines.forEach((l) => { const d = document.createElement('div'); d.textContent = l; tip.appendChild(d); });
+    tip.style.display = 'block';
+    const w = el.clientWidth, tw = tip.offsetWidth;
+    let left = x + 14; if (left + tw > w) left = Math.max(0, x - tw - 14);
+    tip.style.left = left + 'px'; tip.style.top = Math.max(0, y - 12) + 'px';
+  }
+  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const pretty = (s) => s.replace('-', '–');
+
+  // Hero: the reversal
+  dash.draw('sms-chart', (el, first) => {
+    el.replaceChildren();
+    const s = dash.data('summary').data[0];
+    const rows = [{ label: 'All appointments', a: +s.naive_nosms_pct, b: +s.naive_sms_pct, naive: true }]
+      .concat(dash.data('sms_strata').data.map((r) => ({ label: 'Booked ' + pretty(r.lead) + ' ahead', a: +r.no_sms_pct, b: +r.sms_pct })));
+    const W = Math.max(300, el.clientWidth), narrow = W < 560;
+    const m = { t: 10, r: 16, b: 36, l: narrow ? 118 : 190 };
+    const rowH = narrow ? 44 : 50, gap = 30;
+    const H = m.t + rowH * rows.length + gap + m.b;
+    const x = d3.scaleLinear().domain([10, 40]).range([m.l, W - m.r]);
+    const yOf = (i) => m.t + rowH * i + (i > 0 ? gap : 0) + rowH / 2;
+    const svg = d3.select(el).append('svg').attr('viewBox', `0 0 ${W} ${H}`).attr('height', H).attr('role', 'img')
+      .attr('aria-label', 'Dot plot of no-show rates with and without an SMS reminder. Across all appointments, reminded patients miss more often. Within each booking-lead-time group, reminded patients miss less often.');
+    svg.append('g').selectAll('line').data(x.ticks(narrow ? 4 : 6)).join('line')
+      .attr('x1', (t) => x(t)).attr('x2', (t) => x(t)).attr('y1', m.t).attr('y2', H - m.b).style('stroke', css('--grid'));
+    svg.append('g').attr('transform', `translate(0,${H - m.b + 10})`).call(d3.axisBottom(x).ticks(narrow ? 4 : 6).tickFormat((t) => t + '%').tickSize(0)).call((g) => g.select('.domain').remove());
+    svg.append('text').attr('x', 0).attr('y', yOf(1) - rowH / 2 - gap / 2 + 4).style('fill', css('--tide')).style('font-weight', 500).text('Same booking lead time');
+    svg.append('line').attr('x1', 0).attr('x2', W - m.r).attr('y1', yOf(1) - rowH / 2 - gap / 2 + 12).attr('y2', yOf(1) - rowH / 2 - gap / 2 + 12).style('stroke', css('--line'));
+    const g = svg.append('g');
+    rows.forEach((r, i) => {
+      const y = yOf(i);
+      g.append('text').attr('x', 0).attr('y', y + 4).style('fill', css('--ink')).style('font-size', narrow ? '12.5px' : '14px').style('font-weight', r.naive ? 600 : 400).text(r.label);
+      const worse = r.b > r.a;
+      const conn = g.append('line').attr('y1', y).attr('y2', y).attr('x1', x(r.a)).attr('x2', x(r.a))
+        .style('stroke', worse ? css('--shore') : css('--aqua')).style('stroke-width', 6).style('stroke-linecap', 'round').style('opacity', 0.55);
+      g.append('circle').attr('cx', x(r.a)).attr('cy', y).attr('r', 6).style('fill', css('--shore'));
+      const dot = g.append('circle').attr('cx', x(r.a)).attr('cy', y).attr('r', 6).style('fill', css('--tide'));
+      const lab = (v, anchor, dx) => g.append('text').attr('x', x(v) + dx).attr('y', y - 11).attr('text-anchor', anchor).style('font-variant-numeric', 'tabular-nums').text(v.toFixed(1) + '%');
+      lab(r.a, worse ? 'end' : 'start', worse ? -2 : 2);
+      const lb = lab(r.b, worse ? 'start' : 'end', worse ? 2 : -2).style('fill', css('--tide')).style('font-weight', 500);
+      if (first && !reduce) {
+        lb.style('opacity', 0).transition().delay(900 + i * 90).duration(300).style('opacity', 1);
+        conn.transition().delay(250 + i * 90).duration(800).ease(d3.easeCubicOut).attr('x2', x(r.b));
+        dot.transition().delay(250 + i * 90).duration(800).ease(d3.easeCubicOut).attr('cx', x(r.b));
+      } else { conn.attr('x2', x(r.b)); dot.attr('cx', x(r.b)); }
+    });
+  });
+
+  dash.draw('bars', (el) => {
+    el.replaceChildren();
+    const rows = dash.data(el.dataset.set).data, cat = el.dataset.cat;
+    const W = Math.max(260, el.clientWidth), H = 240, m = { t: 22, r: 4, b: 30, l: 4 };
+    const x = d3.scaleBand().domain(rows.map((r) => r[cat])).range([m.l, W - m.r]).padding(0.28);
+    const y = d3.scaleLinear().domain([0, Math.max(36, d3.max(rows, (r) => +r.rate_pct))]).range([H - m.b, m.t]);
+    const svg = d3.select(el).append('svg').attr('viewBox', `0 0 ${W} ${H}`).attr('height', H).attr('role', 'img')
+      .attr('aria-label', 'Bar chart of no-show rate by ' + (cat === 'lead' ? 'booking lead time' : 'age group') + '.');
+    svg.append('line').attr('x1', m.l).attr('x2', W - m.r).attr('y1', y(0)).attr('y2', y(0)).style('stroke', css('--ink'));
+    svg.append('g').selectAll('rect').data(rows).join('rect').attr('x', (r) => x(r[cat])).attr('width', x.bandwidth())
+      .attr('y', (r) => y(+r.rate_pct)).attr('height', (r) => y(0) - y(+r.rate_pct)).attr('rx', 3).style('fill', css('--tide')).style('opacity', 0.85);
+    svg.append('g').selectAll('text').data(rows).join('text').attr('x', (r) => x(r[cat]) + x.bandwidth() / 2).attr('y', (r) => y(+r.rate_pct) - 6)
+      .attr('text-anchor', 'middle').style('fill', css('--ink')).style('font-variant-numeric', 'tabular-nums').text((r) => (+r.rate_pct).toFixed(1));
+    const lab = (s) => pretty(s).replace(' days', W < 420 ? 'd' : ' days').replace('Same day', W < 420 ? 'Same' : 'Same day');
+    svg.append('g').attr('transform', `translate(0,${H - m.b + 8})`).call(d3.axisBottom(x).tickFormat(lab).tickSize(0)).call((g) => g.select('.domain').remove());
+    const tip = makeTip(el);
+    svg.selectAll('rect').on('pointermove', (ev, r) => {
+      const s = el.clientWidth / W, [px, py] = d3.pointer(ev, svg.node());
+      showTip(el, tip, px * s, py * s, pretty(r[cat]), [(+r.rate_pct).toFixed(1) + '% missed', d3.format(',')(r.n) + ' appointments']);
+    }).on('pointerleave', () => { tip.style.display = 'none'; });
+  });
+
+  dash.draw('gain-chart', (el) => {
+    el.replaceChildren();
+    const rows = dash.data('gain').data.map((r) => ({ x: +r.pct_called, y: +r.pct_noshows_reached }));
+    const W = Math.max(280, el.clientWidth), H = 280, m = { t: 14, r: 12, b: 44, l: 40 };
+    const x = d3.scaleLinear().domain([0, 100]).range([m.l, W - m.r]);
+    const y = d3.scaleLinear().domain([0, 100]).range([H - m.b, m.t]);
+    const svg = d3.select(el).append('svg').attr('viewBox', `0 0 ${W} ${H}`).attr('height', H).attr('role', 'img')
+      .attr('aria-label', 'Gain chart: share of upcoming no-shows reached by share of patients called, calling by predicted risk versus at random.');
+    svg.append('g').selectAll('line').data([25, 50, 75, 100]).join('line').attr('x1', m.l).attr('x2', W - m.r).attr('y1', (t) => y(t)).attr('y2', (t) => y(t)).style('stroke', css('--grid'));
+    svg.append('g').attr('transform', `translate(${m.l - 6},0)`).call(d3.axisLeft(y).tickValues([0, 25, 50, 75, 100]).tickFormat((t) => t + '%').tickSize(0)).call((g) => g.select('.domain').remove());
+    svg.append('g').attr('transform', `translate(0,${H - m.b + 8})`).call(d3.axisBottom(x).tickValues([0, 20, 40, 60, 80, 100]).tickFormat((t) => t + '%').tickSize(0)).call((g) => g.select('.domain').remove());
+    svg.append('text').attr('x', (m.l + W - m.r) / 2).attr('y', H - 4).attr('text-anchor', 'middle').text('Share of upcoming patients called');
+    svg.append('line').attr('x1', x(0)).attr('y1', y(0)).attr('x2', x(100)).attr('y2', y(100)).style('stroke', css('--shore')).style('stroke-width', 2).style('stroke-dasharray', '4 4');
+    const area = d3.area().x((r) => x(r.x)).y0((r) => y(r.x)).y1((r) => y(r.y));
+    svg.append('path').datum(rows).attr('d', area).style('fill', css('--aqua-wash'));
+    svg.append('path').datum(rows).attr('d', d3.line().x((r) => x(r.x)).y((r) => y(r.y))).style('fill', 'none').style('stroke', css('--tide')).style('stroke-width', 2.25);
+    const p = rows.find((r) => r.x === 20);
+    if (p) {
+      svg.append('line').attr('x1', x(20)).attr('x2', x(20)).attr('y1', y(0)).attr('y2', y(p.y)).style('stroke', css('--ink-2')).style('stroke-dasharray', '3 4');
+      svg.append('circle').attr('cx', x(20)).attr('cy', y(p.y)).attr('r', 4.5).style('fill', css('--tide'));
+      svg.append('text').attr('x', x(20) + 10).attr('y', y(p.y) + 18).attr('text-anchor', 'start').style('fill', css('--tide')).style('font-weight', 500).text(p.y.toFixed(1) + '% reached');
+    }
+    const tip = makeTip(el);
+    const guide = svg.append('line').attr('y1', m.t).attr('y2', H - m.b).style('stroke', css('--line')).style('display', 'none');
+    svg.append('rect').attr('x', m.l).attr('y', m.t).attr('width', W - m.l - m.r).attr('height', H - m.t - m.b).attr('fill', 'transparent')
+      .on('pointermove', (ev) => {
+        const s = el.clientWidth / W, [px, py] = d3.pointer(ev);
+        const xv = Math.max(0, Math.min(100, Math.round(x.invert(px) / 5) * 5)); const r = rows.find((q) => q.x === xv); if (!r) return;
+        guide.style('display', null).attr('x1', x(xv)).attr('x2', x(xv));
+        showTip(el, tip, x(xv) * s, py * s, 'Calling ' + xv + '% of patients', ['By risk: ' + r.y.toFixed(1) + '% of no-shows reached', 'At random: ' + xv + '%']);
+      })
+      .on('pointerleave', () => { tip.style.display = 'none'; guide.style('display', 'none'); });
+  });
+</script>
+
+</body>
+</html>
